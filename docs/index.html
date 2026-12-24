@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>KiouAI 評価関数コンバータ</title>
-<meta name="description" content="棋桜 (KIOU) の配信アセットから NNUE 評価関数 nn.bin を取り出すブラウザツール。すべてクライアントサイドで動作します。" />
+<meta name="description" content="棋桜 (KIOU) の新旧の配信アセットから評価関数 nn.bin を取り出し、対応する Attic v10.0.3 を案内するブラウザツール。変換はクライアントサイドで完結します。" />
 <style>
   :root {
     color-scheme: light dark;
@@ -88,6 +88,10 @@
   #drop strong { display: block; font-size: 16px; margin-bottom: 4px; font-weight: 600; }
   #drop span { color: var(--muted); font-size: 13px; }
 
+  details { margin-top: 12px; }
+  summary { color: var(--muted); font-size: 13px; cursor: pointer; }
+  summary:hover { color: var(--accent); }
+
   #out { margin-top: 20px; }
   .card {
     border: 1px solid var(--line); border-radius: 12px;
@@ -114,22 +118,33 @@
 <main>
   <h1>KiouAI 評価関数コンバータ</h1>
   <p class="lede">
-    棋桜 (KIOU) の配信アセット <code>.bundle</code> から NNUE 評価関数 <code>nn.bin</code> を取り出します。
-    下の手順どおりに進めるだけで変換できます。インストールするものはありません。
-    処理はすべてブラウザ内で完結し、ファイルはどこにも送信されません。
+    棋桜 (KIOU) の配信アセット <code>.bundle</code> から評価関数 <code>nn.bin</code> を取り出します。
+    現行モデルと旧モデルの両方に対応し、形式は自動で判別します。
+    変換はすべてブラウザ内で完結し、ファイルはどこにも送信されません。
   </p>
 
   <h2>1. 配信アセットをダウンロード</h2>
   <div class="url">
-    <input id="bundleUrl" readonly
-      value="https://t4-asset.neconome-storage.uk/production/asset-3.0/iOS/1cef6109d3ae10e89f6a7c210e2413d5.bundle" />
-    <button id="copyUrl">コピー</button>
-    <button class="primary" id="openUrl">開く</button>
+    <input readonly aria-label="現行モデルの URL"
+      value="https://t4-asset.neconome-storage.uk/production/asset-11.0/iOS/8a681cb47ff5f4560176cd0c935f4e1d.bundle" />
+    <button data-copy>コピー</button>
+    <button class="primary" data-open>開く</button>
   </div>
   <p class="note">
-    約 19.4 MiB。配信元が CORS ヘッダを返さないため、このページから直接取得することはできません。
+    現行モデル (<code>asset-10.0</code> / <code>asset-11.0</code>)、約 3.0 MiB。
+    配信元が CORS ヘッダを返さないため、このページから直接取得することはできません。
     404 になる場合は <a href="https://github.com/IPA-Patch/KiouAI#アセット-url-の調べ方">URL の調べ方</a>を参照してください。
   </p>
+  <details>
+    <summary>旧モデル (asset-3.0〜9.0) を使う場合</summary>
+    <div class="url">
+      <input readonly aria-label="旧モデルの URL"
+        value="https://t4-asset.neconome-storage.uk/production/asset-3.0/iOS/1cef6109d3ae10e89f6a7c210e2413d5.bundle" />
+      <button data-copy>コピー</button>
+      <button data-open>開く</button>
+    </div>
+    <p class="note">HalfKP 128x2 の評価関数です。約 19.4 MiB。</p>
+  </details>
 
   <h2>2. ここにドロップ</h2>
   <div id="drop" tabindex="0" role="button" aria-label="バンドルファイルを選択">
@@ -140,6 +155,18 @@
 
   <div id="out"></div>
 
+  <h2>3. エンジン (Attic v10.0.3) を入手</h2>
+  <p>
+    変換結果に表示される種類 (<code>aonly1024</code> / <code>halfkp128</code>) と同じビルドを
+    <a href="https://github.com/rshogi/attic/releases/tag/v10.0.3">rshogi/attic v10.0.3</a> から取得してください。
+    変換後は、対応するダウンロードリンクが結果欄に並びます。
+    取り出した <code>nn.bin</code> は名前を変えずに、エンジンの作業ディレクトリの <code>eval/</code> に置きます。
+  </p>
+  <p class="note">
+    現行モデルは <code>aonly1024</code>、旧モデルは <code>halfkp128</code> です。2 つのビルドに互換性はありません。
+    Apple (iOS / iOS Simulator) 向けの SwiftPM <code>10.0.3-apple</code> は現行モデル専用です。
+  </p>
+
   <footer>
     <a href="https://github.com/IPA-Patch/KiouAI">IPA-Patch/KiouAI</a><br />
     評価関数の権利は株式会社ネコノメに帰属します。取り出したファイルの再配布はしないでください。
@@ -147,201 +174,54 @@
   </footer>
 </main>
 
+<script src="extractor.js"></script>
 <script>
 "use strict";
 
-// ---------------------------------------------------------------------------
-// LZ4 block decompressor
-//
-// UnityFS uses raw LZ4 blocks (not the LZ4 frame format). LZ4HC is only a
-// higher-effort encoder - the decoder below handles both.
-// ---------------------------------------------------------------------------
-function lz4Decompress(src, destSize) {
-  const dst = new Uint8Array(destSize);
-  const sEnd = src.length;
-  let s = 0, d = 0;
-
-  while (s < sEnd) {
-    const token = src[s++];
-
-    // literals
-    let litLen = token >>> 4;
-    if (litLen === 15) {
-      let n;
-      do { n = src[s++]; litLen += n; } while (n === 255);
-    }
-    if (s + litLen > sEnd || d + litLen > destSize) throw new Error("LZ4: literal run overflows buffer");
-    dst.set(src.subarray(s, s + litLen), d);
-    s += litLen; d += litLen;
-
-    // the final sequence ends after its literals
-    if (s >= sEnd) break;
-
-    // match
-    const offset = src[s++] | (src[s++] << 8);
-    if (offset === 0 || offset > d) throw new Error("LZ4: match offset out of range");
-    let matchLen = token & 0x0f;
-    if (matchLen === 15) {
-      let n;
-      do { n = src[s++]; matchLen += n; } while (n === 255);
-    }
-    matchLen += 4;
-    if (d + matchLen > destSize) throw new Error("LZ4: match run overflows buffer");
-
-    // must be byte-wise: matches are allowed to overlap the write cursor
-    let m = d - offset;
-    for (let i = 0; i < matchLen; i++) dst[d++] = dst[m++];
-  }
-
-  if (d !== destSize) throw new Error(`LZ4: expected ${destSize} bytes, produced ${d}`);
-  return dst;
-}
-
-// ---------------------------------------------------------------------------
-// UnityFS container
-// ---------------------------------------------------------------------------
-function Reader(buf) {
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  let p = 0;
-  return {
-    get pos() { return p; },
-    set pos(v) { p = v; },
-    u16() { const v = view.getUint16(p, false); p += 2; return v; },
-    u32() { const v = view.getUint32(p, false); p += 4; return v; },
-    i64() { const v = view.getBigInt64(p, false); p += 8; return Number(v); },
-    bytes(n) { const v = buf.subarray(p, p + n); p += n; return v; },
-    cstr() {
-      const start = p;
-      while (p < buf.length && buf[p] !== 0) p++;
-      const v = new TextDecoder().decode(buf.subarray(start, p));
-      p++; // NUL
-      return v;
-    },
-    align(n) { p = Math.ceil(p / n) * n; },
-  };
-}
-
-const COMPRESSION = { 0: "none", 1: "LZMA", 2: "LZ4", 3: "LZ4HC" };
-
-function decompressBlock(chunk, uncompressedSize, flags) {
-  const kind = flags & 0x3f;
-  if (kind === 0) return chunk;
-  if (kind === 2 || kind === 3) return lz4Decompress(chunk, uncompressedSize);
-  throw new Error(`未対応の圧縮形式です: ${COMPRESSION[kind] ?? kind}`);
-}
-
-/** Unwrap a UnityFS bundle into its concatenated SerializedFile payload. */
-function unpackUnityFS(buf) {
-  const r = Reader(buf);
-
-  const signature = r.cstr();
-  if (signature !== "UnityFS") throw new Error(`UnityFS ではありません (signature=${signature.slice(0, 16) || "?"})`);
-
-  const format = r.u32();
-  const unityVersion = r.cstr();
-  const unityRevision = r.cstr();
-  r.i64();                          // total bundle size
-  const compressedInfoSize = r.u32();
-  const uncompressedInfoSize = r.u32();
-  const flags = r.u32();
-
-  if (flags & 0x80) throw new Error("blocksInfoAtEnd 付きのバンドルには未対応です");
-
-  // format 7+ pads the header out to a 16-byte boundary
-  if (format >= 7) r.align(16);
-
-  const info = decompressBlock(r.bytes(compressedInfoSize), uncompressedInfoSize, flags);
-
-  // ...and 0x200 pads again, this time in front of the data blocks
-  if (flags & 0x200) r.align(16);
-
-  const ir = Reader(info);
-  ir.pos = 16;                      // skip uncompressedDataHash
-  const blockCount = ir.u32();
-
-  const blocks = [];
-  let total = 0;
-  for (let i = 0; i < blockCount; i++) {
-    const uncompressedSize = ir.u32();
-    const compressedSize = ir.u32();
-    const blockFlags = ir.u16();
-    blocks.push({ uncompressedSize, compressedSize, blockFlags });
-    total += uncompressedSize;
-  }
-
-  const out = new Uint8Array(total);
-  let o = 0;
-  for (const b of blocks) {
-    out.set(decompressBlock(r.bytes(b.compressedSize), b.uncompressedSize, b.blockFlags), o);
-    o += b.uncompressedSize;
-  }
-
-  return { data: out, format, unityVersion, unityRevision, blockCount };
-}
-
-// ---------------------------------------------------------------------------
-// NNUE payload
-//
-// The bundle holds a single TextAsset. Rather than walking the SerializedFile
-// type tree we locate the NNUE magic and trust m_Script's length prefix, which
-// sits in the 4 bytes immediately before it.
-// ---------------------------------------------------------------------------
-const NNUE_MAGIC = [0x16, 0x2f, 0xf3, 0x7a];   // 0x7AF32F16 little-endian
-
-function findEval(data) {
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-
-  for (let i = 4; i + 4 <= data.length; i++) {
-    if (data[i] !== NNUE_MAGIC[0] || data[i + 1] !== NNUE_MAGIC[1] ||
-        data[i + 2] !== NNUE_MAGIC[2] || data[i + 3] !== NNUE_MAGIC[3]) continue;
-
-    const length = view.getInt32(i - 4, true);   // TextAsset.m_Script length prefix
-    if (length <= 0 || i + length > data.length) continue;
-
-    const payload = data.subarray(i, i + length);
-    return { payload, offset: i, arch: readArch(payload) };
-  }
-
-  throw new Error("NNUE 評価関数が見つかりません。rshogi_nn 以外のバンドル (policy / sunfish4 など) ではありませんか?");
-}
-
-/** Header: magic(4) + hash(4) + archStringLength(4) + arch string. */
-function readArch(payload) {
-  const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-  const len = view.getUint32(8, true);
-  if (len === 0 || 12 + len > payload.length) return null;
-  return new TextDecoder("utf-8").decode(payload.subarray(12, 12 + len));
-}
-
-// ---------------------------------------------------------------------------
-// UI
-// ---------------------------------------------------------------------------
-// Known-good values for the eval shipped with catalog version asset-3.0.
-const KNOWN = {
-  size: 32109309,
-  sha256: "a81a86090c0604e5f991f0e66df9b7d80469769c7c5214767e0d449daebadfb9",
-  arch: "HalfKP(Friend)[125388->128x2]",
+// The parsing and validation live in extractor.js (shared with the CLI).
+const ENGINES = {
+  aonly1024: { model: "現行モデル", format: "RSNNPKG v1" },
+  halfkp128: { model: "旧モデル", format: "NNUE HalfKP" },
 };
+const RELEASE = "https://github.com/rshogi/attic/releases/download/v10.0.3/";
+const PLATFORMS = [
+  ["windows-amd64", "Windows x64"], ["windows-arm64", "Windows Arm64"],
+  ["macos-arm64", "macOS Apple silicon"], ["macos-amd64", "macOS Intel"],
+  ["linux-amd64", "Linux x64"], ["linux-arm64", "Linux Arm64"],
+];
 
 const $ = (id) => document.getElementById(id);
 const out = $("out");
 const drop = $("drop");
 const picker = $("picker");
 
-$("copyUrl").addEventListener("click", async (e) => {
-  await navigator.clipboard.writeText($("bundleUrl").value);
-  e.target.textContent = "コピーしました";
-  setTimeout(() => { e.target.textContent = "コピー"; }, 1600);
-});
-$("openUrl").addEventListener("click", () => {
-  window.open($("bundleUrl").value, "_blank", "noopener");
-});
+for (const row of document.querySelectorAll(".url")) {
+  const input = row.querySelector("input");
+  const copy = row.querySelector("[data-copy]");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(input.value);
+      copy.textContent = "コピーしました";
+    } catch {
+      input.select();
+      copy.textContent = "手動でコピー";
+    }
+    setTimeout(() => { copy.textContent = "コピー"; }, 1600);
+  });
+  row.querySelector("[data-open]").addEventListener("click", () => {
+    window.open(input.value, "_blank", "noopener");
+  });
+}
 
 drop.addEventListener("click", () => picker.click());
 drop.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); picker.click(); }
 });
-picker.addEventListener("change", () => { if (picker.files[0]) handle(picker.files[0]); });
+picker.addEventListener("change", () => {
+  const file = picker.files[0];
+  picker.value = ""; // let the same file be picked again
+  if (file) handle(file);
+});
 
 for (const type of ["dragenter", "dragover"]) {
   drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add("over"); });
@@ -358,84 +238,85 @@ function message(html, bad = false) {
   out.innerHTML = `<div class="card${bad ? " bad" : ""}">${html}</div>`;
 }
 
-async function sha256Hex(bytes) {
-  if (!globalThis.crypto?.subtle) return null;
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 const fmt = (n) => n.toLocaleString("en-US");
 
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function downloadLinks(alias) {
+  const link = (name, label) => `<a href="${RELEASE}${name}">${label}</a>`;
+  const native = PLATFORMS
+    .map(([id, label]) => link(`attic-10.0.3-${id}-${alias}.tar.gz`, label))
+    .join(" / ");
+  const wasm = link(`rshogi-attic-wasm-${alias}-10.0.3.tgz`, "ブラウザ / Node.js (WASM)");
+  const apple = alias === "aonly1024"
+    ? `<p class="note">iOS / iOS Simulator は SwiftPM <span class="mono">10.0.3-apple</span> を使います。</p>`
+    : "";
+  return `<p class="note">対応エンジン: Attic v10.0.3 <span class="mono">${alias}</span><br />${native}<br />${wasm}</p>${apple}`;
+}
+
+function save(payload) {
+  const blob = new Blob([payload], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "nn.bin";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+let latestRun = 0; // only the most recently chosen file may update the page
+
 async function handle(file) {
-  message(`<div class="status">展開しています… <span class="mono">${file.name}</span></div>`);
+  const run = ++latestRun;
+  message(`<div class="status">展開しています… <span class="mono">${escapeHtml(file.name)}</span></div>`);
 
   // let the browser paint before the synchronous decompress
   await new Promise((r) => setTimeout(r, 0));
 
   let result;
   try {
-    const buf = new Uint8Array(await file.arrayBuffer());
-    const bundle = unpackUnityFS(buf);
-    const found = findEval(bundle.data);
-    result = { bundle, found };
+    if (!globalThis.KiouExtractor) throw new Error("extractor.js を読み込めませんでした。ページを再読み込みしてください。");
+    result = await KiouExtractor.convert(new Uint8Array(await file.arrayBuffer()));
   } catch (err) {
+    if (run !== latestRun) return;
     message(
       `<div class="status bad">変換できませんでした</div>
-       <p class="note">${escapeHtml(err.message)}</p>`,
+       <p class="note">${escapeHtml(String(err?.message ?? err))}</p>`,
       true
-);
+    );
     return;
   }
+  if (run !== latestRun) return;
 
-  const { bundle, found } = result;
-  const hash = await sha256Hex(found.payload);
-
-  const archOk = found.arch?.includes(KNOWN.arch) ?? false;
-  const exact = found.payload.length === KNOWN.size && hash === KNOWN.sha256;
-
+  const { payload, sha256, engineAlias, exact, arch, bundle } = result;
+  const engine = ENGINES[engineAlias];
   const rows = [
     ["ファイル名", "nn.bin"],
-    ["サイズ", `${fmt(found.payload.length)} バイト`],
-    ["SHA-256", hash ?? "(この環境では計算できません)"],
-    ["Unity", `${bundle.unityRevision} / format ${bundle.format} / ${bundle.blockCount} ブロック`],
+    ["形式", `${engine.format} (${engine.model})`],
+    ["サイズ", `${fmt(payload.length)} バイト`],
+    ["SHA-256", sha256],
   ];
-
-  let verdict;
-  if (exact) {
-    verdict = `<div class="status ok">✓ 既知の評価関数 (asset-3.0) と一致しました</div>`;
-  } else if (archOk) {
-    verdict = `<div class="status ok">✓ 取り出しました</div>
-      <p class="note warn">既知のハッシュとは一致しません。KIOU 側で評価関数が更新された可能性があります。
-      アーキテクチャは一致しているのでエンジンでは読み込めるはずです。</p>`;
-  } else {
-    verdict = `<div class="status bad">⚠ 想定と違うネットワーク構成です</div>
-      <p class="note warn">配布中のエンジンは <span class="mono">${KNOWN.arch}</span> 専用ビルドのため、
-      このファイルは読み込めません。</p>`;
+  if (bundle?.unityRevision) {
+    rows.push(["Unity", `${bundle.unityRevision} / format ${bundle.format} / ${bundle.blockCount} ブロック`]);
   }
 
-  out.innerHTML = `
-    <div class="card${archOk ? "" : " bad"}">
-      ${verdict}
-      <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>
-      ${found.arch ? `<p class="arch">${escapeHtml(found.arch)}</p>` : ""}
-      <button class="primary" id="save">nn.bin をダウンロード</button>
-    </div>`;
+  const verdict = exact
+    ? `<div class="status ok">✓ 既知の評価関数 (${engine.model}) と一致しました</div>`
+    : `<div class="status ok">✓ 取り出しました</div>
+       <p class="note warn">既知の評価関数とは一致を確認できません。KIOU 側で更新された可能性があります。</p>`;
 
-  $("save").addEventListener("click", () => {
-    const blob = new Blob([found.payload], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "nn.bin";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  });
-}
+  message(`
+    ${verdict}
+    <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>
+    ${arch ? `<p class="arch">${escapeHtml(arch)}</p>` : ""}
+    <button class="primary" id="save">nn.bin をダウンロード</button>
+    ${downloadLinks(engineAlias)}`);
 
-function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, (c) => (
-    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
-));
+  $("save").addEventListener("click", () => save(payload));
 }
 </script>
 </body>
