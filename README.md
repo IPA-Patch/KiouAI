@@ -6,7 +6,7 @@
 
 <p align="center">
   <img alt="eval" src="https://img.shields.io/badge/eval-aonly1024%20%2F%20halfkp128-2f80ed?style=flat-square" />
-  <img alt="engine" src="https://img.shields.io/badge/engine-Attic%20v10.0.3-ff66a3?style=flat-square" />
+  <img alt="engine" src="https://img.shields.io/badge/engine-Attic%20v10.0.4-ff66a3?style=flat-square" />
   <img alt="protocol" src="https://img.shields.io/badge/protocol-USI-555?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%2F%20macOS%20%2F%20Linux%20%2F%20WASM-blue?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-1f9d55?style=flat-square" />
@@ -17,7 +17,7 @@
 このリポジトリは、
 
 - **棋桜 (KIOU) のアプリ内で使われている評価関数を取り出すブラウザツール**と、
-- **その評価関数を読み込める将棋エンジン [rshogi/attic](https://github.com/rshogi/attic) v10.0.3 への案内**
+- **その評価関数を読み込める将棋エンジン [rshogi/attic](https://github.com/rshogi/attic) v10.0.4 への案内**
 
 を提供します。将棋所 / ShogiGUI / ShogiHome などの USI 対応 GUI から、棋桜と同じ評価関数で検討できるようになります。
 
@@ -83,15 +83,15 @@ URL が 404 になった場合は[アセット URL の調べ方](#アセット-u
 node scripts/extract-nn.mjs 8a681cb47ff5f4560176cd0c935f4e1d.bundle -o nn.bin
 ```
 
-### 3. エンジン (Attic v10.0.3) を入手する
+### 3. エンジン (Attic v10.0.4) を入手する
 
-[rshogi/attic v10.0.3](https://github.com/rshogi/attic/releases/tag/v10.0.3) から、取り出した評価関数に合うビルドをダウンロードします。
+[rshogi/attic v10.0.4](https://github.com/rshogi/attic/releases/tag/v10.0.4) から、取り出した評価関数に合うビルドをダウンロードします。
 このリポジトリではエンジンをビルドも配布もしていません。
 
 | モデル | 種類 (Cargo feature) | ネイティブ版 | WASM 版 (ブラウザ / Node.js) |
 |---|---|---|---|
-| 現行 | `aonly1024` (`aonly_1024_i8_progress8`) | `attic-10.0.3-<platform>-aonly1024.tar.gz` | `rshogi-attic-wasm-aonly1024-10.0.3.tgz` |
-| 旧 | `halfkp128` (`nnue_halfkp_128x2_32_32`) | `attic-10.0.3-<platform>-halfkp128.tar.gz` | `rshogi-attic-wasm-halfkp128-10.0.3.tgz` |
+| 現行 | `aonly1024` (`aonly_1024_i8_progress8`) | `attic-10.0.4-<platform>-aonly1024.tar.gz` | `rshogi-attic-wasm-aonly1024-10.0.4.tgz` |
+| 旧 | `halfkp128` (`nnue_halfkp_128x2_32_32`) | `attic-10.0.4-<platform>-halfkp128.tar.gz` | `rshogi-attic-wasm-halfkp128-10.0.4.tgz` |
 
 `<platform>` は次のいずれかです。
 
@@ -105,10 +105,25 @@ node scripts/extract-nn.mjs 8a681cb47ff5f4560176cd0c935f4e1d.bundle -o nn.bin
 - `arm64` の `halfkp128` はスカラー演算で動くため低速です。
 - **`aonly1024` と `halfkp128` のビルドに互換性はありません。** 水匠 / elmo など他の評価関数も読み込めません。
 - WASM 版をブラウザで使う場合は `SharedArrayBuffer` が必要なため、COOP `same-origin` と COEP `require-corp` を付けて配信してください。
-- **Apple (iOS / iOS Simulator) アプリ向け**の SwiftPM パッケージは `10.0.3-apple` です。**現行モデル専用**で、旧モデルには使えません。評価関数は含まれません。
 
 旧モデルに限っては、[shielune/YaneuraOu v9.60.0](https://github.com/shielune/YaneuraOu/releases/tag/v9.60.0) の
 `halfkp128` 系アセットも引き続き利用できます。
+
+#### Apple (iOS / iOS Simulator) アプリ向け
+
+iOS 18 以降の arm64 実機 / arm64 シミュレータ向けに、同じ v10.0.4 リリースで XCFramework を配布しています。
+新旧どちらのモデルにも対応します。評価関数は含まれません。
+
+| モデル | XCFramework / SwiftPM プロダクト名 (直接ダウンロード) |
+|---|---|
+| 現行 | [`aonly_1024_i8_progress8`](https://github.com/rshogi/attic/releases/download/v10.0.4/aonly_1024_i8_progress8.xcframework.zip) |
+| 旧 | [`halfkp128x2_32_32`](https://github.com/rshogi/attic/releases/download/v10.0.4/halfkp128x2_32_32.xcframework.zip) |
+
+SwiftPM ではバージョンを完全一致で指定し、上の表のプロダクトを依存に追加します。
+
+```swift
+.package(url: "https://github.com/rshogi/attic.git", exact: "10.0.4")
+```
 
 ### 4. 配置する
 
@@ -117,7 +132,7 @@ Attic は `<EvalDir>/nn.bin` を読みます。`EvalDir` の既定値は `eval` 
 展開したディレクトリに `eval/` を作り、そこに `nn.bin` を入れます (Windows の実行ファイル名は `attic.exe` です)。
 
 ```
-attic-10.0.3-macos-arm64-aonly1024/
+attic-10.0.4-macos-arm64-aonly1024/
   ├── attic
   └── eval/
         └── nn.bin
@@ -275,7 +290,7 @@ Attic は YaneuraOu 互換の探索部を持つ独立したエンジンであり
 
 ### 自分でビルドする
 
-[rshogi/attic](https://github.com/rshogi/attic) の `v10.0.3` タグを取得し、評価関数に合う feature を指定してビルドします。
+[rshogi/attic](https://github.com/rshogi/attic) の `v10.0.4` タグを取得し、評価関数に合う feature を指定してビルドします。
 
 ```sh
 # 現行モデル

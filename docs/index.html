@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>KiouAI 評価関数コンバータ</title>
-<meta name="description" content="棋桜 (KIOU) の新旧の配信アセットから評価関数 nn.bin を取り出し、対応する Attic v10.0.3 を案内するブラウザツール。変換はクライアントサイドで完結します。" />
+<meta name="description" content="棋桜 (KIOU) の新旧の配信アセットから評価関数 nn.bin を取り出し、対応する Attic v10.0.4 を案内するブラウザツール。変換はクライアントサイドで完結します。" />
 <style>
   :root {
     color-scheme: light dark;
@@ -155,16 +155,16 @@
 
   <div id="out"></div>
 
-  <h2>3. エンジン (Attic v10.0.3) を入手</h2>
+  <h2>3. エンジン (Attic v10.0.4) を入手</h2>
   <p>
     変換結果に表示される種類 (<code>aonly1024</code> / <code>halfkp128</code>) と同じビルドを
-    <a href="https://github.com/rshogi/attic/releases/tag/v10.0.3">rshogi/attic v10.0.3</a> から取得してください。
+    <a href="https://github.com/rshogi/attic/releases/tag/v10.0.4">rshogi/attic v10.0.4</a> から取得してください。
     変換後は、対応するダウンロードリンクが結果欄に並びます。
     取り出した <code>nn.bin</code> は名前を変えずに、エンジンの作業ディレクトリの <code>eval/</code> に置きます。
   </p>
   <p class="note">
     現行モデルは <code>aonly1024</code>、旧モデルは <code>halfkp128</code> です。2 つのビルドに互換性はありません。
-    Apple (iOS / iOS Simulator) 向けの SwiftPM <code>10.0.3-apple</code> は現行モデル専用です。
+    Apple (iOS / iOS Simulator) 向けは、新旧どちらのモデルにも XCFramework があります (SwiftPM <code>exact: "10.0.4"</code>)。
   </p>
 
   <footer>
@@ -183,7 +183,7 @@ const ENGINES = {
   aonly1024: { model: "現行モデル", format: "RSNNPKG v1" },
   halfkp128: { model: "旧モデル", format: "NNUE HalfKP" },
 };
-const RELEASE = "https://github.com/rshogi/attic/releases/download/v10.0.3/";
+const RELEASE = "https://github.com/rshogi/attic/releases/download/v10.0.4/";
 const PLATFORMS = [
   ["windows-amd64", "Windows x64"], ["windows-arm64", "Windows Arm64"],
   ["macos-arm64", "macOS Apple silicon"], ["macos-amd64", "macOS Intel"],
@@ -249,13 +249,13 @@ function escapeHtml(s) {
 function downloadLinks(alias) {
   const link = (name, label) => `<a href="${RELEASE}${name}">${label}</a>`;
   const native = PLATFORMS
-    .map(([id, label]) => link(`attic-10.0.3-${id}-${alias}.tar.gz`, label))
+    .map(([id, label]) => link(`attic-10.0.4-${id}-${alias}.tar.gz`, label))
     .join(" / ");
-  const wasm = link(`rshogi-attic-wasm-${alias}-10.0.3.tgz`, "ブラウザ / Node.js (WASM)");
-  const apple = alias === "aonly1024"
-    ? `<p class="note">iOS / iOS Simulator は SwiftPM <span class="mono">10.0.3-apple</span> を使います。</p>`
-    : "";
-  return `<p class="note">対応エンジン: Attic v10.0.3 <span class="mono">${alias}</span><br />${native}<br />${wasm}</p>${apple}`;
+  const wasm = link(`rshogi-attic-wasm-${alias}-10.0.4.tgz`, "ブラウザ / Node.js (WASM)");
+  const { xcframework } = Object.values(KiouExtractor.KNOWN).find((k) => k.engineAlias === alias);
+  const zip = `${xcframework}.xcframework.zip`;
+  const apple = `<p class="note">iOS / iOS Simulator: ${link(zip, zip)}<br />SwiftPM <span class="mono">exact: "10.0.4"</span> / プロダクト <span class="mono">${xcframework}</span></p>`;
+  return `<p class="note">対応エンジン: Attic v10.0.4 <span class="mono">${alias}</span><br />${native}<br />${wasm}</p>${apple}`;
 }
 
 function save(payload) {

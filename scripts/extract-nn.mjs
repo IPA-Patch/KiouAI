@@ -52,7 +52,7 @@ async function main() {
   console.log(`unity    : ${bundle.unityRevision} (format ${bundle.format}, ${bundle.blockCount} blocks)`);
   console.log(`format   : ${result.format}`);
   console.log(`arch     : ${result.arch}`);
-  console.log(`engine   : rshogi/attic v10.0.3 ${result.engineAlias}`);
+  console.log(`engine   : rshogi/attic v10.0.4 ${result.engineAlias}`);
   console.log(`size     : ${result.payload.length.toLocaleString("en-US")} バイト`);
   console.log(`sha256   : ${result.sha256}`);
   console.log(`output   : ${options.output}`);
