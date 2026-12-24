@@ -5,18 +5,18 @@
   "use strict";
 
   // Evaluation functions shipped by KIOU so far. engineAlias is the release
-  // alias of the rshogi/attic v10.0.3 build that can load the file.
+  // alias of the rshogi/attic v10.0.4 build that can load the file.
   const KNOWN = Object.freeze({
     current: Object.freeze({
       assets: "asset-10.0 / asset-11.0",
       arch: "aonly1024_i8_progress8_v1",
-      size: 3262102, engineAlias: "aonly1024",
+      size: 3262102, engineAlias: "aonly1024", xcframework: "aonly_1024_i8_progress8",
       sha256: "787739972eabb5a1c42c471d178ac0c97b688dce35c72b4291e7e1eeefa9786f",
     }),
     legacy: Object.freeze({
       assets: "asset-3.0〜9.0",
       arch: "HalfKP(Friend)[125388->128x2]",
-      size: 32109309, engineAlias: "halfkp128",
+      size: 32109309, engineAlias: "halfkp128", xcframework: "halfkp128x2_32_32",
       sha256: "a81a86090c0604e5f991f0e66df9b7d80469769c7c5214767e0d449daebadfb9",
     }),
   });
