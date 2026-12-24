@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [develop, master, main]
     paths:
+      - "docs/**"
+      - "scripts/**"
+      - "test/**"
       - .devcontainer/**
       - .github/workflows/verify-node-devcontainer.yaml
   workflow_dispatch:
@@ -29,6 +32,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
+      - run: node --test
       - name: Verify devcontainer Node
         shell: bash
         run: |
